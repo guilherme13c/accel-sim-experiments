@@ -1,0 +1,11 @@
+# Ignore extensionless files while keeping directories and makefiles.
+*
+!*/
+!*.*
+!makefile
+
+*.o
+*.sass
+*.cubin
+
+*__pycache__/

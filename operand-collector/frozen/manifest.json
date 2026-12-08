@@ -1,0 +1,240 @@
+{
+  "created_utc": "2026-12-08T13:26:53.179606+00:00",
+  "repo": "/home/guilherme13c/Projects/accel-sim-framework",
+  "binary": "/home/guilherme13c/Projects/accel-sim-framework/gpu-simulator/bin/release/accel-sim.out",
+  "binary_sha256": "19e8f86eea7dc07e081232075b54033d21d7eb3f10d8a52ad8f4ccabcc36fa04",
+  "provenance": {
+    "accel_sim": {
+      "revision": {
+        "command": [
+          "git",
+          "rev-parse",
+          "HEAD"
+        ],
+        "exit_code": 0,
+        "stdout": "8793004cec37a8466016e79265959e50b5630aed",
+        "stderr": ""
+      },
+      "status": {
+        "command": [
+          "git",
+          "status",
+          "--porcelain=v1",
+          "--untracked-files=no"
+        ],
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "diff_sha256": {
+        "command": [
+          "git",
+          "diff",
+          "--binary",
+          "HEAD"
+        ],
+        "exit_code": 0,
+        "stderr": "",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "gpgpu_sim": {
+      "revision": {
+        "command": [
+          "git",
+          "rev-parse",
+          "HEAD"
+        ],
+        "exit_code": 0,
+        "stdout": "65102b4a81d03101f1d36bb41af58dae777e4f80",
+        "stderr": ""
+      },
+      "status": {
+        "command": [
+          "git",
+          "status",
+          "--porcelain=v1",
+          "--untracked-files=no"
+        ],
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "diff_sha256": {
+        "command": [
+          "git",
+          "diff",
+          "--binary",
+          "HEAD"
+        ],
+        "exit_code": 0,
+        "stderr": "",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "nvcc": {
+      "command": [
+        "nvcc",
+        "--version"
+      ],
+      "exit_code": 0,
+      "stdout": "nvcc: NVIDIA (R) Cuda compiler driver\nCopyright (c) 2005-2026 NVIDIA Corporation\nBuilt on Mon_Oct_12_19:25:48_PDT_2026\nCuda compilation tools, release 13.5, V13.5.37\nBuild cuda_13.5.r13.5/compiler.39125733_0",
+      "stderr": ""
+    },
+    "gpu": {
+      "command": [
+        "nvidia-smi",
+        "--query-gpu=name,uuid,driver_version",
+        "--format=csv,noheader"
+      ],
+      "exit_code": 9,
+      "stdout": "NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver. Make sure that the latest NVIDIA driver is installed and running.",
+      "stderr": ""
+    },
+    "nvbit": {
+      "path": "/home/guilherme13c/Projects/accel-sim-framework/util/tracer_nvbit/nvbit_release/core/libnvbit.a",
+      "sha256": null
+    },
+    "build_options": "unknown; capture build command and environment when rebuilding"
+  },
+  "devices": {
+    "H100": {
+      "source_sha256": {
+        "/home/guilherme13c/Projects/accel-sim-framework/gpu-simulator/gpgpu-sim/configs/tested-cfgs/SM90_H100/gpgpusim.config": "e618bece635bb587800e58285186646657b69be6523130cee7f5da801dc77a1c",
+        "/home/guilherme13c/Projects/accel-sim-framework/gpu-simulator/configs/tested-cfgs/SM90_H100/trace.config": "8eac70f2aaf88f49c5a1af96fcc21a5d48ccd72891b8b54e912f696f32442362",
+        "/home/guilherme13c/Projects/accel-sim-framework/gpu-simulator/gpgpu-sim/configs/tested-cfgs/SM90_H100/config_hopper_islip.icnt": "b7c9bdf97f2f389ab74904d1223a342ffa8752247ed56ebb60af1dc39259fae0"
+      },
+      "static_checks": {
+        "schedulers": 4,
+        "banks": 64,
+        "generic_units": 8,
+        "generic_input_output_ports": [
+          8,
+          8
+        ],
+        "pipeline_widths": [
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          8,
+          4,
+          4
+        ]
+      },
+      "variants": {
+        "detailed-subcore-0": {
+          "collector": "detailed",
+          "sub_core": 0,
+          "files_sha256": {
+            "gpgpusim.config": "9d935fff27c9734d8858dd447674ce3691b33657bfc3b3ea3f250af8e5540993",
+            "trace.config": "8eac70f2aaf88f49c5a1af96fcc21a5d48ccd72891b8b54e912f696f32442362",
+            "config_hopper_islip.icnt": "b7c9bdf97f2f389ab74904d1223a342ffa8752247ed56ebb60af1dc39259fae0"
+          }
+        },
+        "detailed-subcore-1": {
+          "collector": "detailed",
+          "sub_core": 1,
+          "files_sha256": {
+            "gpgpusim.config": "9d796c511178721253ae03133a3b717542c4781717bc3c82cba5611c93b8768b",
+            "trace.config": "8eac70f2aaf88f49c5a1af96fcc21a5d48ccd72891b8b54e912f696f32442362",
+            "config_hopper_islip.icnt": "b7c9bdf97f2f389ab74904d1223a342ffa8752247ed56ebb60af1dc39259fae0"
+          }
+        },
+        "simple-subcore-0": {
+          "collector": "simple",
+          "sub_core": 0,
+          "files_sha256": {
+            "gpgpusim.config": "a17e213d2a5a202c56a03367b9cc60a315028ad8836d251f0e3988b2cdc6d61c",
+            "trace.config": "8eac70f2aaf88f49c5a1af96fcc21a5d48ccd72891b8b54e912f696f32442362",
+            "config_hopper_islip.icnt": "b7c9bdf97f2f389ab74904d1223a342ffa8752247ed56ebb60af1dc39259fae0"
+          }
+        },
+        "simple-subcore-1": {
+          "collector": "simple",
+          "sub_core": 1,
+          "files_sha256": {
+            "gpgpusim.config": "583c801588b68bb26a4dcddc30a4f493e2efe906846ce8fddee9003f6ca274d7",
+            "trace.config": "8eac70f2aaf88f49c5a1af96fcc21a5d48ccd72891b8b54e912f696f32442362",
+            "config_hopper_islip.icnt": "b7c9bdf97f2f389ab74904d1223a342ffa8752247ed56ebb60af1dc39259fae0"
+          }
+        }
+      }
+    },
+    "H200": {
+      "source_sha256": {
+        "/home/guilherme13c/Projects/accel-sim-framework/gpu-simulator/gpgpu-sim/configs/tested-cfgs/SM90_H200/gpgpusim.config": "ae8f3500438865f80c24ec216f5a665dcae367ffffc917f87affe678084d7a52",
+        "/home/guilherme13c/Projects/accel-sim-framework/gpu-simulator/configs/tested-cfgs/SM90_H200/trace.config": "8eac70f2aaf88f49c5a1af96fcc21a5d48ccd72891b8b54e912f696f32442362",
+        "/home/guilherme13c/Projects/accel-sim-framework/gpu-simulator/gpgpu-sim/configs/tested-cfgs/SM90_H200/config_hopper_islip.icnt": "0c8ba6684fa1ee99cb914bbf96ea98bfc63493f9004f2a37183d5ac94019da3a"
+      },
+      "static_checks": {
+        "schedulers": 4,
+        "banks": 64,
+        "generic_units": 8,
+        "generic_input_output_ports": [
+          8,
+          8
+        ],
+        "pipeline_widths": [
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          8,
+          4,
+          4
+        ]
+      },
+      "variants": {
+        "detailed-subcore-0": {
+          "collector": "detailed",
+          "sub_core": 0,
+          "files_sha256": {
+            "gpgpusim.config": "bd13ab283d3c3cde982d650d2f879dfd4f58a3d7ff2329106ac5f4fb48b788eb",
+            "trace.config": "8eac70f2aaf88f49c5a1af96fcc21a5d48ccd72891b8b54e912f696f32442362",
+            "config_hopper_islip.icnt": "0c8ba6684fa1ee99cb914bbf96ea98bfc63493f9004f2a37183d5ac94019da3a"
+          }
+        },
+        "detailed-subcore-1": {
+          "collector": "detailed",
+          "sub_core": 1,
+          "files_sha256": {
+            "gpgpusim.config": "bbfa1d68eaadf78b0ac9d57e019f277818fdf4db4375acf54ee5c19bfae544ed",
+            "trace.config": "8eac70f2aaf88f49c5a1af96fcc21a5d48ccd72891b8b54e912f696f32442362",
+            "config_hopper_islip.icnt": "0c8ba6684fa1ee99cb914bbf96ea98bfc63493f9004f2a37183d5ac94019da3a"
+          }
+        },
+        "simple-subcore-0": {
+          "collector": "simple",
+          "sub_core": 0,
+          "files_sha256": {
+            "gpgpusim.config": "abd7172838e74fc7e6549d9a9bec4f23e685ae8c5408fe470fcf145afc43b160",
+            "trace.config": "8eac70f2aaf88f49c5a1af96fcc21a5d48ccd72891b8b54e912f696f32442362",
+            "config_hopper_islip.icnt": "0c8ba6684fa1ee99cb914bbf96ea98bfc63493f9004f2a37183d5ac94019da3a"
+          }
+        },
+        "simple-subcore-1": {
+          "collector": "simple",
+          "sub_core": 1,
+          "files_sha256": {
+            "gpgpusim.config": "fee56c869dd9aa96dad805395051c82c268b4e87e5431edb1a9513b8a87c49a9",
+            "trace.config": "8eac70f2aaf88f49c5a1af96fcc21a5d48ccd72891b8b54e912f696f32442362",
+            "config_hopper_islip.icnt": "0c8ba6684fa1ee99cb914bbf96ea98bfc63493f9004f2a37183d5ac94019da3a"
+          }
+        }
+      }
+    }
+  }
+}
