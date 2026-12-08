@@ -4,6 +4,8 @@
 !*.*
 !makefile
 
+!/**/runs/**
+
 *.o
 *.sass
 *.cubin

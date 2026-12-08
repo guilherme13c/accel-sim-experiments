@@ -1,0 +1,10 @@
+374c79802a301503d934c03a1477de80756a0bdfcc8c54ff49cca9c0eab72dea  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/matmul.cu
+457a0b27203cd8ed4f5d75433080c032f4444f3eefb5e0603bbb5b2ada000851  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/57922-H200/matmul
+911e40f67ec556a649e78a8ef4980396ba0e334786565283b008fee7e68aee72  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/util/tracer_nvbit/tracer_tool/tracer_tool.so
+f15bd52a43bad67e8090e248b51cb9096427fb8a328640beff20a5dc330daa5c  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/util/tracer_nvbit/tracer_tool/traces-processing/post-traces-processing
+f79dbfbddf0eee2cb5a7219e68f627398702b90ee97ba78cc7af6ea4a544129a  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/ffma-kernel.cu
+a94d58869b5675d283e4c49f02c0b37a947bb4b70f42eb420cd0c070e3151622  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/make-ffma-pair.py
+0ad42073cdc0ef82a12ad5055353de7a1132ca5e7f7ab95dfe8fba1f58b53cb5  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/ffma-run.cu
+958e8a6e1e21424430398434619c530091cb59c5a65dbf722e6bcd31a7a499ac  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/57922-H200/ffma-run
+e9c9766d5f5f7beda09f65c8ab96123b15b0ede6f21cb3c99ec9d7f0a65fc91d  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/57922-H200/ffma-mixed.cubin
+c41468fc20370ae19563defdd263682e79827bf61ec5404735e95b5a47aa2f86  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/57922-H200/ffma-same.cubin

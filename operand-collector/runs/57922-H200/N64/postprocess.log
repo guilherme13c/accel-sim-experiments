@@ -1,0 +1,3 @@
+Using 8 parallel threads
+Output format: .tracez (zstd compressed)
+Processing file traces/kernel-1-ctx_0x58e6ba2011f0.trace.xz

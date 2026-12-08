@@ -1,0 +1,5 @@
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_ZN37_GLOBAL__N__3f262c60_9_matmul_cu_main16collector_matmulEPKfS1_Pfi' for 'sm_90a'
+ptxas info    : Function properties for _ZN37_GLOBAL__N__3f262c60_9_matmul_cu_main16collector_matmulEPKfS1_Pfi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 56 registers, 8320 bytes smem

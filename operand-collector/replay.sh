@@ -108,8 +108,8 @@ tail -n +2 "$capture/cases.tsv" | while IFS=$'\t' read -r family work layout cas
   done
 done
 awk -F, '
-  $3 == "mixed" { instructions[$2,$4,$5,$6] = $8 }
-  $3 == "same" && instructions[$2,$4,$5,$6] != $8 { exit 1 }
+  $3 == "mixed" { instructions[$2,$4,$5,$6] = $9 }
+  $3 == "same" && instructions[$2,$4,$5,$6] != $9 { exit 1 }
 ' "$out/ffma-results.partial.csv" || fail "FFMA layouts produced different dynamic instruction counts"
 mv "$out/results.partial.csv" "$out/results.csv"
 mv "$out/ffma-results.partial.csv" "$out/ffma-results.csv"
