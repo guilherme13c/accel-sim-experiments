@@ -5,7 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
-#include "cupti-profile.h"
+#include "collector-measure.h"
 
 namespace {
 constexpr int tile = 32;
@@ -42,8 +42,8 @@ float input_value(unsigned index, unsigned seed) {
   return static_cast<float>(static_cast<int>(bits >> 29) - 4);
 }
 
-__global__ void collector_matmul(const float *__restrict__ a, const float *__restrict__ b,
-                                 float *__restrict__ c, int n) {
+__device__ __forceinline__ void matmul_body(const float *__restrict__ a, const float *__restrict__ b,
+                                          float *__restrict__ c, int n) {
   __shared__ float a_tile[tile][tile + 1];
   __shared__ float b_tile[tile][tile];
   const int tid = threadIdx.y * block_x + threadIdx.x;
@@ -96,6 +96,21 @@ __global__ void collector_matmul(const float *__restrict__ a, const float *__res
   }
 }
 
+__global__ void collector_matmul(const float *__restrict__ a, const float *__restrict__ b,
+                                 float *__restrict__ c, int n) {
+  matmul_body(a, b, c, n);
+}
+
+__global__ void collector_matmul_clock(const float *__restrict__ a, const float *__restrict__ b,
+                                       float *__restrict__ c, int n,
+                                       collector::Clocks *__restrict__ clocks) {
+  uint64_t start, end;
+  asm volatile("mov.u64 %0, %%clock64;" : "=l"(start) :: "memory");
+  matmul_body(a, b, c, n);
+  asm volatile("mov.u64 %0, %%clock64;" : "=l"(end) :: "memory");
+  clocks[threadIdx.y * block_x + threadIdx.x] = {start, end};
+}
+
 bool verify(const std::vector<float> &a, const std::vector<float> &b,
             const std::vector<float> &c, int n) {
   // Check every element on small runs. Sample across the entire matrix
@@ -127,9 +142,10 @@ bool verify(const std::vector<float> &a, const std::vector<float> &b,
 int main(int argc, char **argv) {
   const int n = argc >= 2 ? parse_dimension(argv[1]) : 0;
   const bool trace = argc == 3 && std::strcmp(argv[2], "--trace") == 0;
-  if (!n || (argc != 2 && !trace)) {
+  const bool cycles = argc == 3 && std::strcmp(argv[2], "--cycles") == 0;
+  if (!n || (argc != 2 && !trace && !cycles)) {
     std::fprintf(stderr,
-                 "Usage: %s N [--trace]\n"
+                 "Usage: %s N [--trace|--cycles]\n"
                  "N must be a multiple of %d in [%d, %d].\n",
                  argv[0], tile, tile, max_dimension);
     return EXIT_FAILURE;
@@ -154,27 +170,31 @@ int main(int argc, char **argv) {
 
   const dim3 grid(1);
   const dim3 block(block_x, block_y);
+  std::vector<collector::Clocks> clocks(cycles ? threads : 0);
+  const size_t clock_bytes = clocks.size() * sizeof(collector::Clocks);
+  collector::Clocks *device_clocks = nullptr;
+  if (cycles)
+    check(cudaMalloc(&device_clocks, clock_bytes), "allocate SM timestamps");
   auto launch = [&] {
-    collector_matmul<<<grid, block>>>(device_a, device_b, device_c, n);
+    if (cycles)
+      collector_matmul_clock<<<grid, block>>>(device_a, device_b, device_c, n, device_clocks);
+    else
+      collector_matmul<<<grid, block>>>(device_a, device_b, device_c, n);
     check(cudaGetLastError(), "launch collector_matmul");
+    check(cudaDeviceSynchronize(), "complete matrix launch");
   };
 
-  if (!trace) {
-    std::fprintf(stderr, "CUPTI: warming up matrix kernel\n");
-    for (int warmup = 0; warmup < 5; ++warmup) launch();
-    check(cudaDeviceSynchronize(), "complete warmup");
-    collector_cupti::Profile profile;
-    profile.start();
-    for (int sample = 0; sample < 30; ++sample) {
-      launch();
-      check(cudaDeviceSynchronize(), "complete profiled launch");
-    }
-    profile.finish();
-  } else {
+  if (trace) {
     launch();
-    check(cudaDeviceSynchronize(), "complete trace launch");
+  } else {
+    collector::measure(cycles, launch, [&]() -> const auto & {
+      check(cudaMemcpy(clocks.data(), device_clocks, clock_bytes, cudaMemcpyDeviceToHost), "read SM timestamps");
+      return clocks;
+    });
   }
 
+  if (cycles)
+    check(cudaFree(device_clocks), "free SM timestamps");
   check(cudaMemcpy(c.data(), device_c, bytes, cudaMemcpyDeviceToHost),
         "copy C");
   check(cudaFree(device_a), "free A");

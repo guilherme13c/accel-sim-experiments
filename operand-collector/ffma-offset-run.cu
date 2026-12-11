@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
-#include "cupti-profile.h"
+#include "collector-measure.h"
 
 namespace {
 constexpr unsigned threads = 128;
@@ -26,8 +26,9 @@ int main(int argc, char **argv) {
   errno = 0;
   const long count = argc >= 3 ? std::strtol(argv[2], &end, 10) : 0;
   const bool trace = argc == 4 && std::strcmp(argv[3], "--trace") == 0;
-  if (errno || count < 1 || count > 16384 || *end || (argc != 3 && !trace)) {
-    std::fprintf(stderr, "Usage: %s MODULE.cubin REPEATS [--trace]\n", argv[0]);
+  const bool cycles = argc == 4 && std::strcmp(argv[3], "--cycles") == 0;
+  if (errno || count < 1 || count > 16384 || *end || (argc != 3 && !trace && !cycles)) {
+    std::fprintf(stderr, "Usage: %s MODULE.cubin REPEATS [--trace|--cycles]\n", argv[0]);
     return EXIT_FAILURE;
   }
   unsigned repeats = count;
@@ -44,7 +45,8 @@ int main(int argc, char **argv) {
   CUmodule module;
   CUfunction kernel;
   check(cuModuleLoad(&module, argv[1]), "load FFMA cubin");
-  check(cuModuleGetFunction(&kernel, module, "collector_ffma"), "find FFMA kernel");
+  check(cuModuleGetFunction(&kernel, module, cycles ? "collector_ffma_clock" : "collector_ffma"),
+        "find FFMA kernel");
 
   constexpr size_t bytes = threads * values_per_thread * sizeof(float);
   CUdeviceptr in, out;
@@ -52,28 +54,28 @@ int main(int argc, char **argv) {
   check(cuMemAlloc(&out, bytes), "allocate outputs");
   check(cuMemcpyHtoD(in, input.data(), bytes), "copy inputs");
 
-  void *params[] = {&in, &out, &repeats};
+  std::vector<collector::Clocks> clocks(cycles ? threads : 0);
+  const size_t clock_bytes = clocks.size() * sizeof(collector::Clocks);
+  CUdeviceptr device_clocks = 0;
+  if (cycles)
+    check(cuMemAlloc(&device_clocks, clock_bytes), "allocate SM timestamps");
+  void *params[] = {&in, &out, &repeats, &device_clocks};
   auto launch = [&] {
     check(cuLaunchKernel(kernel, 1, 1, 1, threads, 1, 1, 0, nullptr, params, nullptr),
           "launch collector_ffma");
+    check(cuCtxSynchronize(), "complete FFMA launch");
   };
-
-  if (!trace) {
-    std::fprintf(stderr, "CUPTI: warming up FFMA kernel\n");
-    for (int warmup = 0; warmup < 5; ++warmup) launch();
-    check(cuCtxSynchronize(), "complete warmup");
-    collector_cupti::Profile profile;
-    profile.start();
-    for (int sample = 0; sample < 30; ++sample) {
-      launch();
-      check(cuCtxSynchronize(), "complete profiled launch");
-    }
-    profile.finish();
-  } else {
+  if (trace) {
     launch();
-    check(cuCtxSynchronize(), "complete trace launch");
+  } else {
+    collector::measure(cycles, launch, [&]() -> const auto & {
+      check(cuMemcpyDtoH(clocks.data(), device_clocks, clock_bytes), "read SM timestamps");
+      return clocks;
+    });
   }
 
+  if (cycles)
+    check(cuMemFree(device_clocks), "free SM timestamps");
   check(cuMemcpyDtoH(output.data(), out, bytes), "copy outputs");
   check(cuMemFree(in), "free inputs");
   check(cuMemFree(out), "free outputs");

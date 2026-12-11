@@ -19,12 +19,18 @@ def run(*args):
     return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT)
 
 
-def ptx():
+def ptx(clock=False):
+    clock_param = ', .param .u64 pclock' if clock else ''
+    entry = 'collector_ffma_clock' if clock else 'collector_ffma'
     lines = [
         '.version 8.0', '.target sm_90a', '.address_size 64',
-        '.visible .entry collector_ffma(.param .u64 pin, .param .u64 pout, .param .u32 prepeats) {',
+        f'.visible .entry {entry}(.param .u64 pin, .param .u64 pout, .param .u32 prepeats{clock_param}) {{',
         '.reg .pred %p;', '.reg .b32 %t, %i;', '.reg .b64 %in, %out, %idx;',
         f'.reg .f32 %v<{COUNT}>, %a<4>, %sum;',
+    ]
+    if clock:
+        lines += ['.reg .b64 %start, %end, %clocks;', 'mov.u64 %start, %clock64;']
+    lines += [
         'ld.param.u64 %in, [pin];', 'ld.param.u64 %out, [pout];',
         'ld.param.u32 %i, [prepeats];', 'mov.u32 %t, %tid.x;',
         f'mul.wide.u32 %idx, %t, {(COUNT + 1) * 4};',
@@ -44,6 +50,10 @@ def ptx():
     lines += ['sub.u32 %i, %i, 1;', 'setp.ne.u32 %p, %i, 0;', '@%p bra LOOP;']
     lines += [f'st.global.volatile.f32 [%out+{4*i}], %v{i};' for i in range(COUNT)]
     lines += [f'st.global.volatile.f32 [%out+{4*i}], %a{i};' for i in range(4)]
+    if clock:
+        lines += ['mov.u64 %end, %clock64;', 'ld.param.u64 %clocks, [pclock];',
+                  'mul.wide.u32 %idx, %t, 16;', 'add.u64 %clocks, %clocks, %idx;',
+                  'st.global.v2.u64 [%clocks], {%start, %end};']
     return '\n'.join(lines + ['ret;', '}']) + '\n'
 
 
@@ -54,11 +64,11 @@ def ffmas(sass):
         r'/\* 0x([0-9a-f]+) \*/\s*/\* 0x([0-9a-f]+) \*/', sass)
 
 
-def main(output):
+def main(output, clock=False):
     output.mkdir(parents=True, exist_ok=True)
     template = output / 'ffma-offset-template.cubin'
     source = output / 'ffma-offset-template.ptx'
-    source.write_text(ptx())
+    source.write_text(ptx(clock))
     build = run('ptxas', '-arch=sm_90a', '-v', str(source), '-o', str(template))
     (output / 'ffma-offset-build.log').write_text(build)
     require(re.search(r'0 bytes spill stores, 0 bytes spill loads', build), 'register spills detected')
@@ -71,6 +81,9 @@ def main(output):
     require(len(accumulators) == 4 and all(r[1] == r[4] for r in rows), 'unexpected accumulators')
     first, last = rows[0][0], rows[-1][0]
     insns = [(int(pc, 16), op.strip()) for pc, op in re.findall(r'/\*([0-9a-f]+)\*/\s+([^;]+);', sass)]
+    if clock:
+        reads = [pc for pc, op in insns if re.search(r'\bSR_CLOCKLO\b', op)]
+        require(len(reads) == 2 and reads[0] < first < last < reads[1], 'clock reads must bracket the FFMAs')
     require(any(pc < first and re.search(r'\bBAR\.SYNC\b', op) for pc, op in insns), 'missing load-completion barrier')
     branches = [pc for pc, op in insns if re.fullmatch(r'@(?:U)?P\d+\s+BRA 0x' + format(first, 'x'), op)]
     require(len(branches) == 1 and branches[0] > last, 'unexpected loop shape')
@@ -89,7 +102,8 @@ def main(output):
             loop_writes.add(reg)
     safe = {r for r, op in last_write.items() if op.startswith('LDG.')} - loop_writes - accumulators
     sections = run('readelf', '-SW', str(template))
-    section = re.search(r'\s\.text\.collector_ffma\s+PROGBITS\s+[0-9a-f]+\s+([0-9a-f]+)\s+([0-9a-f]+)', sections)
+    entry = 'collector_ffma_clock' if clock else 'collector_ffma'
+    section = re.search(rf'\s\.text\.{entry}\s+PROGBITS\s+[0-9a-f]+\s+([0-9a-f]+)\s+([0-9a-f]+)', sections)
     require(section is not None, 'missing FFMA text section')
     start, size = (int(x, 16) for x in section.groups())
     original = template.read_bytes()
@@ -116,5 +130,6 @@ def main(output):
 
 
 if __name__ == '__main__':
-    require(len(sys.argv) == 2, 'usage: make-ffma-offsets.py OUTPUT_DIR')
-    main(Path(sys.argv[1]))
+    require(len(sys.argv) == 2 or (len(sys.argv) == 3 and sys.argv[2] == '--clock'),
+            'usage: make-ffma-offsets.py OUTPUT_DIR [--clock]')
+    main(Path(sys.argv[1]), len(sys.argv) == 3)
