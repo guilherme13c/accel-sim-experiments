@@ -160,6 +160,7 @@ int main(int argc, char **argv) {
   };
 
   if (!trace) {
+    std::fprintf(stderr, "CUPTI: warming up matrix kernel\n");
     for (int warmup = 0; warmup < 5; ++warmup) launch();
     check(cudaDeviceSynchronize(), "complete warmup");
     collector_cupti::Profile profile;

@@ -59,6 +59,7 @@ int main(int argc, char **argv) {
   };
 
   if (!trace) {
+    std::fprintf(stderr, "CUPTI: warming up FFMA kernel\n");
     for (int warmup = 0; warmup < 5; ++warmup) launch();
     check(cuCtxSynchronize(), "complete warmup");
     collector_cupti::Profile profile;

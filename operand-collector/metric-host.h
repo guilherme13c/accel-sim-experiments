@@ -52,9 +52,11 @@ class Evaluator {
 inline void configure(const std::string &chip, const std::vector<std::string> &metrics,
                       const uint8_t *availability, std::vector<uint8_t> &config,
                       std::vector<uint8_t> &prefix) {
+  std::fprintf(stderr, "CUPTI: creating metric evaluator\n");
   Evaluator eval(chip, availability);
   std::vector<std::string> names;
   for (const auto &metric : metrics) {
+    std::fprintf(stderr, "CUPTI: resolving %s\n", metric.c_str());
     auto req = eval.request(metric);
     NVPW_MetricsEvaluator_GetMetricRawDependencies_Params deps = {NVPW_MetricsEvaluator_GetMetricRawDependencies_Params_STRUCT_SIZE};
     deps.pMetricsEvaluator = eval.handle; deps.pMetricEvalRequests = &req;
@@ -72,6 +74,7 @@ inline void configure(const std::string &chip, const std::vector<std::string> &m
     req.pMetricName = name.c_str(); req.isolated = true; req.keepInstances = true;
     raw.push_back(req);
   }
+  std::fprintf(stderr, "CUPTI: creating raw metrics configuration\n");
   NVPW_CUDA_RawMetricsConfig_Create_V2_Params create = {NVPW_CUDA_RawMetricsConfig_Create_V2_Params_STRUCT_SIZE};
   create.activityKind = NVPA_ACTIVITY_KIND_PROFILER; create.pChipName = chip.c_str();
   create.pCounterAvailabilityImage = availability;
@@ -97,6 +100,7 @@ inline void configure(const std::string &chip, const std::vector<std::string> &m
   destroy.pRawMetricsConfig = create.pRawMetricsConfig;
   check(NVPW_RawMetricsConfig_Destroy(&destroy), "destroy metric configuration");
 
+  std::fprintf(stderr, "CUPTI: creating counter data prefix\n");
   NVPW_CUDA_CounterDataBuilder_Create_Params builder = {NVPW_CUDA_CounterDataBuilder_Create_Params_STRUCT_SIZE};
   builder.pChipName = chip.c_str(); builder.pCounterAvailabilityImage = availability;
   check(NVPW_CUDA_CounterDataBuilder_Create(&builder), "create counter data builder");

@@ -48,6 +48,12 @@ capture() {
   "$@" >"$out/$name/cupti.partial.csv" 2>"$out/$name/cupti.log"
   mv "$out/$name/cupti.partial.csv" "$out/$name/cupti.csv"
 }
+if [[ ${CUPTI_SMOKE_TEST:-0} == 1 ]]; then
+  capture N32 "$out/matmul-cupti" 32
+  touch "$out/SMOKE_COMPLETE"
+  printf 'Smoke test complete: %s\n' "$out"
+  exit 0
+fi
 for n in 32 64 128 192 256; do
   capture "N$n" "$out/matmul-cupti" "$n"
 done

@@ -40,26 +40,33 @@ class Profile {
 
  public:
   void start() {
+    std::fprintf(stderr, "CUPTI: getting current context\n");
     CUcontext context = nullptr;
     check_cuda(cuCtxGetCurrent(&context), "get CUDA context");
     if (!context) { std::fprintf(stderr, "No current CUDA context\n"); std::exit(EXIT_FAILURE); }
     CUdevice device;
     check_cuda(cuCtxGetDevice(&device), "get CUDA device");
     CUpti_Profiler_Initialize_Params init = {CUpti_Profiler_Initialize_Params_STRUCT_SIZE};
+    std::fprintf(stderr, "CUPTI: initializing profiler\n");
     check(cuptiProfilerInitialize(&init), "initialize CUPTI profiler");
     CUpti_Device_GetChipName_Params name = {CUpti_Device_GetChipName_Params_STRUCT_SIZE};
     name.deviceIndex = device;
+    std::fprintf(stderr, "CUPTI: identifying chip\n");
     check(cuptiDeviceGetChipName(&name), "get chip name");
     chip = name.pChipName;
     CUpti_Profiler_GetCounterAvailability_Params avail = {CUpti_Profiler_GetCounterAvailability_Params_STRUCT_SIZE};
     avail.ctx = context;
+    std::fprintf(stderr, "CUPTI: querying counter availability\n");
     check(cuptiProfilerGetCounterAvailability(&avail), "get counter availability size");
     availability.resize(avail.counterAvailabilityImageSize);
     avail.pCounterAvailabilityImage = availability.data();
     check(cuptiProfilerGetCounterAvailability(&avail), "get counter availability");
     NVPW_InitializeHost_Params host = {NVPW_InitializeHost_Params_STRUCT_SIZE};
+    std::fprintf(stderr, "CUPTI: initializing NVPerf\n");
     collector_metrics::check(NVPW_InitializeHost(&host), "initialize NVPerf host");
+    std::fprintf(stderr, "CUPTI: configuring metrics for %s\n", chip.c_str());
     collector_metrics::configure(chip, metrics, availability.data(), config, prefix);
+    std::fprintf(stderr, "CUPTI: preparing counter data\n");
     CUpti_Profiler_CounterDataImageOptions options = {};
     options.pCounterDataPrefix = prefix.data();
     options.counterDataPrefixSize = prefix.size();
@@ -94,22 +101,28 @@ class Profile {
     session.counterDataScratchBufferSize = scratch.size(); session.pCounterDataScratchBuffer = scratch.data();
     session.range = CUPTI_AutoRange; session.replayMode = CUPTI_KernelReplay;
     session.maxRangesPerPass = samples; session.maxLaunchesPerPass = samples;
+    std::fprintf(stderr, "CUPTI: beginning profiler session\n");
     check(cuptiProfilerBeginSession(&session), "begin profiler session");
     CUpti_Profiler_SetConfig_Params setting = {CUpti_Profiler_SetConfig_Params_STRUCT_SIZE};
     setting.ctx = context; setting.pConfig = config.data(); setting.configSize = config.size();
+    std::fprintf(stderr, "CUPTI: setting profiler configuration\n");
     check(cuptiProfilerSetConfig(&setting), "set profiler configuration");
     CUpti_Profiler_EnableProfiling_Params enable = {CUpti_Profiler_EnableProfiling_Params_STRUCT_SIZE};
     enable.ctx = context;
+    std::fprintf(stderr, "CUPTI: enabling profiling\n");
     check(cuptiProfilerEnableProfiling(&enable), "enable profiling");
+    std::fprintf(stderr, "CUPTI: profiling launches\n");
   }
 
   void finish() {
+    std::fprintf(stderr, "CUPTI: finishing profiling\n");
     CUpti_Profiler_DisableProfiling_Params disable = {CUpti_Profiler_DisableProfiling_Params_STRUCT_SIZE};
     check(cuptiProfilerDisableProfiling(&disable), "disable profiling");
     CUpti_Profiler_UnsetConfig_Params unset = {CUpti_Profiler_UnsetConfig_Params_STRUCT_SIZE};
     check(cuptiProfilerUnsetConfig(&unset), "unset profiler configuration");
     CUpti_Profiler_EndSession_Params end = {CUpti_Profiler_EndSession_Params_STRUCT_SIZE};
     check(cuptiProfilerEndSession(&end), "end profiler session");
+    std::fprintf(stderr, "CUPTI: evaluating metrics\n");
     auto values = collector_metrics::evaluate(chip, availability.data(), data, metrics);
     if (values.size() != metrics.size() ||
         values[0].ranges.size() != samples || values[1].ranges.size() != samples) {
