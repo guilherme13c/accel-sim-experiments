@@ -10,6 +10,12 @@ capture=$(cd "$1" && pwd)
 [[ -s $capture/cases.tsv && -s $capture/device.txt ]] || fail "Capture is incomplete: $capture"
 read -r device <"$capture/device.txt"
 [[ $device == H100 || $device == H200 ]] || fail "Unsupported capture device: $device"
+cupti=0
+if [[ -f $capture/measurement-run.txt ]]; then
+  cupti=1
+  [[ -s $capture/measurement-run.txt && -s $capture/benchmarks.sha256 ]] ||
+    fail "Missing CUPTI capture provenance: $capture"
+fi
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "${ACCEL_SIM_ROOT:-$script_dir/../..}" && pwd)
 sim=$repo/gpu-simulator/bin/release/accel-sim.out
@@ -20,6 +26,11 @@ out=$(cd "$out" && pwd)
 git -C "$repo" rev-parse HEAD >"$out/accel-sim-revision.txt"
 git -C "$repo/gpu-simulator/gpgpu-sim" rev-parse HEAD >"$out/gpgpu-sim-revision.txt"
 sha256sum "$sim" >"$out/simulator-sha256.txt"
+if ((cupti)); then
+  cp "$capture/measurement-run.txt" "$capture/benchmarks.sha256" "$out/"
+  printf '%s\n' "${capture##*/}" >"$out/trace-run.txt"
+  printf 'device,n,collector,subcore,register_banks,hardware_median_us,sim_cycles,sim_instructions,sim_us,signed_error_pct\n' >"$out/results.partial.csv"
+fi
 
 # Snapshot the device baseline; compare both collector and sub-core settings.
 configs=$out/configs
@@ -49,14 +60,42 @@ tail -n +2 "$capture/cases.tsv" | while IFS=$'\t' read -r family work layout cas
   case_dir=$capture/$case_name
   trace_list=$case_dir/traces/kernelslist.g
   [[ -s $trace_list ]] || fail "Missing processed trace: $trace_list"
-  [[ $family == ffma && ( $layout == o1 || $layout == o16 || $layout == o64 ) ]] || fail "Unexpected case: $family $layout"
-  target=collector_ffma
-  csv=$out/ffma-results.partial.csv
-  median=$(awk -F, 'NR > 1 {print $3}' "$case_dir/hardware.csv" | sort -n |
+  case $family in
+    matmul)
+      ((cupti)) && [[ $work =~ ^(32|64|128|192|256)$ && $layout == - && $case_name == "N$work" ]] ||
+        fail "Unexpected matrix case: $case_name"
+      target=collector_matmul
+      layout=
+      csv=$out/results.partial.csv
+      ;;
+    ffma)
+      [[ $layout =~ ^(o1|o16|o64)$ && $case_name == "ffma-$layout-$work" ]] ||
+        fail "Unexpected FFMA case: $case_name"
+      if ((cupti)); then
+        [[ $work =~ ^(256|1024|4096)$ ]] || fail "Unexpected CUPTI FFMA repeat count: $work"
+      fi
+      target=collector_ffma
+      csv=$out/ffma-results.partial.csv
+      ;;
+    *) fail "Unexpected benchmark family: $family" ;;
+  esac
+  if ((cupti)); then
+    median=$(awk -F, '
+      NR == 1 { if ($0 != "sample,cupti_kernel_duration_ns") exit 1; next }
+      NF != 2 || $1 !~ /^[0-9]+$/ || $1 != NR-2 || $2 !~ /^[1-9][0-9]*$/ { exit 1 }
+      { print $2 }
+    ' "$case_dir/cupti.csv" | sort -n |
+      awk '{ samples[NR]=$1 } END {
+        if (NR != 30) exit 1
+        printf "%.9g\n", (samples[15]+samples[16])/2000
+      }') || fail "Invalid CUPTI timings: $case_dir/cupti.csv"
+  else
+    median=$(awk -F, 'NR > 1 {print $3}' "$case_dir/hardware.csv" | sort -n |
     awk '{ samples[NR]=$1 } END {
             if (NR != 30 || samples[1] <= 0) exit 1
             printf "%.9g\n", (samples[15]+samples[16])/2
         }') || fail "Invalid hardware timings: $case_dir/hardware.csv"
+  fi
   mkdir "$out/$case_name"
   reference_instructions=
   for variant in "${variants[@]}"; do
@@ -103,5 +142,13 @@ for r in csv.DictReader(open(sys.argv[1], newline="")):
 if not by_case or any(set(v) != {"o1", "o16", "o64"} or len(set(v.values())) != 1 for v in by_case.values()):
     raise SystemExit("Missing offset layout or instruction count mismatch")
 PYCODE
+if ((cupti)); then
+  [[ $(wc -l <"$out/results.partial.csv") -eq 21 && $(wc -l <"$out/ffma-results.partial.csv") -eq 37 ]] ||
+    fail "Expected 20 matrix and 36 FFMA results for $device"
+  mv "$out/results.partial.csv" "$out/results.csv"
+fi
 mv "$out/ffma-results.partial.csv" "$out/ffma-results.csv"
+if ((cupti)); then
+  touch "$out/COMPLETE"
+fi
 printf 'Replay results: %s\n' "$out"
