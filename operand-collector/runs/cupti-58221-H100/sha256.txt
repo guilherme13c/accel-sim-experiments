@@ -1,0 +1,12 @@
+3873cd280bcf4e37956f6ea4943f6e098f4349d5e54d24ba7b47aa002d27435d  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/collector-measure.h
+80984fb3ce85f9ef99d3c7bf7b6aaf8efb55b38abe10206055cbabe4b30adcc0  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/matmul.cu
+cc81c70c5ffc0bd128d4cf6e19e81a493c4303a0e2a5424555f7472e1cda7cf1  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/ffma-offset-run.cu
+0f19234ffdbddba01b3be261b520b0028b13e1565dd34ced613783e4bcaaccb5  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/make-ffma-offsets.py
+060fc36262ad87ef3d9171a2594076a871099e7c1851ed1f52a8f8090966b91d  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/cupti-58221-H100/ffma-cupti
+3d84041b5d17941dfe2ac6ae74f3a8e91960856b38ee1ce32bac1d9d069fedcd  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/cupti-58221-H100/matmul-cupti
+5964fd9aeba01aa8781c3d6192fc1d7d28578ccb7426699e5d92708709972d36  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/cupti-58221-H100/ffma-o1.cubin
+2597c0d58dacaed6b5390f365b32757cebcf01e9549c840ec888c676a0b7ee7e  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/cupti-58221-H100/ffma-o16.cubin
+eeb793dbd2e0a0f76241d0566d7014df149019d354f97d0daa227ade2de81117  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/cupti-58221-H100/ffma-o64.cubin
+4b6b50d0b08ea7e505b8055ead993d285512f5d5177fa1fd22b58b26058b668a  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/cupti-58221-H100/clock-cubins/ffma-o1.cubin
+33402cbe524382545abc8fc993eb8312d3619ef3b928e7a4af0e0718e741000c  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/cupti-58221-H100/clock-cubins/ffma-o16.cubin
+8f97a8987405cc1c60001bf569eaf418f930f3f7fcd6dbb1b07faa081ff76d37  /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/operand-collector/runs/cupti-58221-H100/clock-cubins/ffma-o64.cubin

@@ -1,0 +1,3 @@
+o1: verified 64 FFMAs, 4 accumulators, source offsets 1 and 1, no reuse
+o16: verified 64 FFMAs, 4 accumulators, source offsets 16 and 32, no reuse
+o64: verified 64 FFMAs, 4 accumulators, source offsets 64 and 128, no reuse

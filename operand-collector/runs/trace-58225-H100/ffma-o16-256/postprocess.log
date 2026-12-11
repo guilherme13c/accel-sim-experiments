@@ -1,0 +1,3 @@
+Using 2 parallel threads
+Output format: .tracez (zstd compressed)
+Processing file traces/kernel-1-ctx_0x60a079f15b80.trace.xz
