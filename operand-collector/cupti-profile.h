@@ -1,13 +1,12 @@
 #pragma once
 
 // CUPTI's legacy profiling API is the interface shipped with CUDA 12.4.
-// The metric configuration/evaluation helpers are NVIDIA's CUPTI samples.
+// Metric configuration and evaluation are implemented in metric-host.h.
 #include <cuda.h>
 #include <cupti_target.h>
 #include <cupti_profiler_target.h>
 #include <nvperf_host.h>
-#include <Eval.h>
-#include <Metric.h>
+#include "metric-host.h"
 
 #include <cmath>
 #include <cstdio>
@@ -59,12 +58,8 @@ class Profile {
     avail.pCounterAvailabilityImage = availability.data();
     check(cuptiProfilerGetCounterAvailability(&avail), "get counter availability");
     NVPW_InitializeHost_Params host = {NVPW_InitializeHost_Params_STRUCT_SIZE};
-    if (NVPW_InitializeHost(&host) != NVPA_STATUS_SUCCESS ||
-        !NV::Metric::Config::GetConfigImage(chip, metrics, config, availability.data()) ||
-        !NV::Metric::Config::GetCounterDataPrefixImage(chip, metrics, prefix)) {
-      std::fprintf(stderr, "Cannot configure CUPTI metrics on %s\n", chip.c_str());
-      std::exit(EXIT_FAILURE);
-    }
+    collector_metrics::check(NVPW_InitializeHost(&host), "initialize NVPerf host");
+    collector_metrics::configure(chip, metrics, availability.data(), config, prefix);
     CUpti_Profiler_CounterDataImageOptions options = {};
     options.pCounterDataPrefix = prefix.data();
     options.counterDataPrefixSize = prefix.size();
@@ -115,16 +110,16 @@ class Profile {
     check(cuptiProfilerUnsetConfig(&unset), "unset profiler configuration");
     CUpti_Profiler_EndSession_Params end = {CUpti_Profiler_EndSession_Params_STRUCT_SIZE};
     check(cuptiProfilerEndSession(&end), "end profiler session");
-    std::vector<NV::Metric::Eval::MetricNameValue> values;
-    if (!NV::Metric::Eval::GetMetricGpuValue(chip, data, metrics, values, availability.data()) || values.size() != metrics.size() ||
-        values[0].rangeNameMetricValueMap.size() != samples || values[1].rangeNameMetricValueMap.size() != samples) {
+    auto values = collector_metrics::evaluate(chip, availability.data(), data, metrics);
+    if (values.size() != metrics.size() ||
+        values[0].ranges.size() != samples || values[1].ranges.size() != samples) {
       std::fprintf(stderr, "CUPTI did not return %u ranges for both metrics\n", samples);
       std::exit(EXIT_FAILURE);
     }
     std::puts("sample,range,sm_cycles_elapsed_avg,gpu_time_duration_ns");
     for (unsigned i = 0; i < samples; ++i) {
-      const auto &cycles = values[0].rangeNameMetricValueMap[i];
-      const auto &time = values[1].rangeNameMetricValueMap[i];
+      const auto &cycles = values[0].ranges[i];
+      const auto &time = values[1].ranges[i];
       if (cycles.first != time.first || !std::isfinite(cycles.second) || !std::isfinite(time.second) || cycles.second <= 0 || time.second <= 0) {
         std::fprintf(stderr, "Invalid or mismatched CUPTI range %u\n", i);
         std::exit(EXIT_FAILURE);

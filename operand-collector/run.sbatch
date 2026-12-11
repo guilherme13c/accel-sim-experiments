@@ -12,15 +12,11 @@ fail() {
   printf '%s\n' "$*" >&2; exit 1
 }
 device=${1:-}
-[[ $# == 1 && ($device == H100 || $device == H200) ]] || fail "Usage: sbatch operand-collector/run-cupti.sbatch H100|H200"
+[[ $# == 1 && ($device == H100 || $device == H200) ]] || fail "Usage: sbatch operand-collector/run.sbatch H100|H200"
 root=${SLURM_SUBMIT_DIR:-$PWD}
 bench=$root/operand-collector
 cuda_bin=$(dirname "$(readlink -f "$(command -v nvcc)")")
 cuda_root=$(cd "$cuda_bin/.." && pwd)
-samples=${CUPTI_SAMPLES_DIR:-$cuda_root/extras/CUPTI/samples}
-util=$samples/extensions
-[[ -f $util/src/profilerhost_util/Eval.cpp && -f $util/src/profilerhost_util/Metric.cpp ]] ||
-  fail "CUPTI sample helper sources not found in $samples; set CUPTI_SAMPLES_DIR to the CUDA 12.4 CUPTI samples directory."
 gpu_id=${SLURM_JOB_GPUS:-${CUDA_VISIBLE_DEVICES:-}}
 [[ -n $gpu_id && $gpu_id != *,* ]] || fail "Expected one allocated GPU"
 gpu=$(nvidia-smi -i "$gpu_id" --query-gpu=name,uuid,driver_version --format=csv,noheader)
@@ -34,16 +30,14 @@ nvcc --version >"$out/cuda.txt"
 nvidia-smi -i "$gpu_id" -q >"$out/gpu-before.txt"
 python3 "$bench/make-ffma-offsets.py" "$out" >"$out/ffma-offset-layouts.log"
 
-includes=(-I"$bench" -I"$cuda_root/include" -I"$cuda_root/extras/CUPTI/include"
-  -I"$util/include/profilerhost_util" -I"$util/include/c_util" -I"$samples/common")
+includes=(-I"$bench" -I"$cuda_root/include" -I"$cuda_root/extras/CUPTI/include")
 libs=(-L"$cuda_root/lib64" -L"$cuda_root/lib64/stubs" -L"$cuda_root/extras/CUPTI/lib64"
   -lcuda -lcupti -lnvperf_host -lnvperf_target)
-helpers=("$util/src/profilerhost_util/Eval.cpp" "$util/src/profilerhost_util/Metric.cpp")
 export LD_LIBRARY_PATH="$cuda_root/lib64:$cuda_root/extras/CUPTI/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-nvcc -std=c++17 -O3 "${includes[@]}" "$bench/ffma-offset-run.cu" "${helpers[@]}" "${libs[@]}" -o "$out/ffma-cupti" >"$out/ffma-build.log" 2>&1
-nvcc -std=c++17 -arch=sm_90a -O3 -lineinfo "${includes[@]}" "$bench/matmul.cu" "${helpers[@]}" "${libs[@]}" -o "$out/matmul-cupti" >"$out/matmul-build.log" 2>&1
+nvcc -std=c++17 -O3 "${includes[@]}" "$bench/ffma-offset-run.cu" "${libs[@]}" -o "$out/ffma-cupti" >"$out/ffma-build.log" 2>&1
+nvcc -std=c++17 -arch=sm_90a -O3 -lineinfo "${includes[@]}" "$bench/matmul.cu" "${libs[@]}" -o "$out/matmul-cupti" >"$out/matmul-build.log" 2>&1
 cuobjdump --dump-sass "$out/matmul-cupti" >"$out/matmul-cupti.sass"
-sha256sum "$bench/cupti-profile.h" "$bench/matmul.cu" "$bench/ffma-offset-run.cu" \
+sha256sum "$bench/cupti-profile.h" "$bench/metric-host.h" "$bench/matmul.cu" "$bench/ffma-offset-run.cu" \
   "$bench/make-ffma-offsets.py" "$out/ffma-cupti" "$out/matmul-cupti" \
   "$out/ffma-o1.cubin" "$out/ffma-o16.cubin" "$out/ffma-o64.cubin" >"$out/sha256.txt"
 
