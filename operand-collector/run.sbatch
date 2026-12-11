@@ -13,6 +13,7 @@ fail() {
 }
 device=${1:-}
 [[ $# == 1 && ($device == H100 || $device == H200) ]] || fail "Usage: sbatch operand-collector/run.sbatch H100|H200"
+[[ ${CUPTI_DEBUG:-0} != 1 || ${CUPTI_SMOKE_TEST:-0} == 1 ]] || fail "CUPTI_DEBUG=1 requires CUPTI_SMOKE_TEST=1"
 root=${SLURM_SUBMIT_DIR:-$PWD}
 bench=$root/operand-collector
 cuda_bin=$(dirname "$(readlink -f "$(command -v nvcc)")")
@@ -36,6 +37,10 @@ libs=(-L"$cuda_root/lib64" -L"$cuda_root/lib64/stubs" -L"$cuda_root/extras/CUPTI
 export LD_LIBRARY_PATH="$cuda_root/lib64:$cuda_root/extras/CUPTI/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 nvcc -std=c++17 -O3 "${includes[@]}" "$bench/ffma-offset-run.cu" "${libs[@]}" -o "$out/ffma-cupti" >"$out/ffma-build.log" 2>&1
 nvcc -std=c++17 -arch=sm_90a -O3 -lineinfo "${includes[@]}" "$bench/matmul.cu" "${libs[@]}" -o "$out/matmul-cupti" >"$out/matmul-build.log" 2>&1
+if [[ ${CUPTI_DEBUG:-0} == 1 ]]; then
+  command -v gdb >/dev/null || fail "CUPTI_DEBUG=1 requires gdb on the compute node"
+  ldd "$out/matmul-cupti" >"$out/matmul-libraries.txt" 2>&1 || true
+fi
 cuobjdump --dump-sass "$out/matmul-cupti" >"$out/matmul-cupti.sass"
 sha256sum "$bench/cupti-profile.h" "$bench/metric-host.h" "$bench/matmul.cu" "$bench/ffma-offset-run.cu" \
   "$bench/make-ffma-offsets.py" "$out/ffma-cupti" "$out/matmul-cupti" \
@@ -45,7 +50,13 @@ capture() {
   local name=$1; shift
   printf 'Profiling %s %s\n' "$device" "$name"
   mkdir "$out/$name"
-  "$@" >"$out/$name/cupti.partial.csv" 2>"$out/$name/cupti.log"
+  if [[ ${CUPTI_DEBUG:-0} == 1 ]]; then
+    gdb -batch --return-child-result -ex run -ex 'thread apply all bt' --args "$@" \
+      >"$out/$name/debug.log" 2>"$out/$name/cupti.log"
+  else
+    "$@" >"$out/$name/cupti.partial.csv" 2>"$out/$name/cupti.log"
+  fi
+  [[ ${CUPTI_DEBUG:-0} != 1 ]] || return 0
   mv "$out/$name/cupti.partial.csv" "$out/$name/cupti.csv"
 }
 if [[ ${CUPTI_SMOKE_TEST:-0} == 1 ]]; then
