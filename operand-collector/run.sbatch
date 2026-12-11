@@ -18,6 +18,19 @@ root=${SLURM_SUBMIT_DIR:-$PWD}
 bench=$root/operand-collector
 cuda_bin=$(dirname "$(readlink -f "$(command -v nvcc)")")
 cuda_root=$(cd "$cuda_bin/.." && pwd)
+multiarch=$(gcc -dumpmachine)
+cuda_lib=${CUPTI_LIBRARY_DIR:-}
+if [[ -z $cuda_lib ]]; then
+  for candidate in "$cuda_root/extras/CUPTI/lib64" "$cuda_root/targets/$(uname -m)-linux/lib" \
+                   "$cuda_root/lib64" "$cuda_root/lib/$multiarch"; do
+    if [[ -f $candidate/libcupti.so && -f $candidate/libnvperf_host.so && -f $candidate/libnvperf_target.so ]]; then
+      cuda_lib=$candidate
+      break
+    fi
+  done
+fi
+[[ -n $cuda_lib && -f $cuda_lib/libcupti.so && -f $cuda_lib/libnvperf_host.so && -f $cuda_lib/libnvperf_target.so ]] ||
+  fail "No directory with CUPTI and both NVPerf libraries found for $cuda_root; set CUPTI_LIBRARY_DIR to a matching toolkit directory."
 gpu_id=${SLURM_JOB_GPUS:-${CUDA_VISIBLE_DEVICES:-}}
 [[ -n $gpu_id && $gpu_id != *,* ]] || fail "Expected one allocated GPU"
 gpu=$(nvidia-smi -i "$gpu_id" --query-gpu=name,uuid,driver_version --format=csv,noheader)
@@ -32,14 +45,15 @@ nvidia-smi -i "$gpu_id" -q >"$out/gpu-before.txt"
 python3 "$bench/make-ffma-offsets.py" "$out" >"$out/ffma-offset-layouts.log"
 
 includes=(-I"$bench" -I"$cuda_root/include" -I"$cuda_root/extras/CUPTI/include")
-libs=(-L"$cuda_root/lib64" -L"$cuda_root/lib64/stubs" -L"$cuda_root/extras/CUPTI/lib64"
+libs=(-L"$cuda_lib" -L"$cuda_root/lib64" -L"$cuda_root/lib64/stubs"
   -lcuda -lcupti -lnvperf_host -lnvperf_target)
-export LD_LIBRARY_PATH="$cuda_root/lib64:$cuda_root/extras/CUPTI/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$cuda_lib:$cuda_root/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 nvcc -std=c++17 -O3 "${includes[@]}" "$bench/ffma-offset-run.cu" "${libs[@]}" -o "$out/ffma-cupti" >"$out/ffma-build.log" 2>&1
 nvcc -std=c++17 -arch=sm_90a -O3 -lineinfo "${includes[@]}" "$bench/matmul.cu" "${libs[@]}" -o "$out/matmul-cupti" >"$out/matmul-build.log" 2>&1
+printf '%s\n' "$cuda_lib" >"$out/cupti-library-dir.txt"
+ldd "$out/matmul-cupti" >"$out/matmul-libraries.txt" 2>&1 || true
 if [[ ${CUPTI_DEBUG:-0} == 1 ]]; then
   command -v gdb >/dev/null || fail "CUPTI_DEBUG=1 requires gdb on the compute node"
-  ldd "$out/matmul-cupti" >"$out/matmul-libraries.txt" 2>&1 || true
 fi
 cuobjdump --dump-sass "$out/matmul-cupti" >"$out/matmul-cupti.sass"
 sha256sum "$bench/cupti-profile.h" "$bench/metric-host.h" "$bench/matmul.cu" "$bench/ffma-offset-run.cu" \
