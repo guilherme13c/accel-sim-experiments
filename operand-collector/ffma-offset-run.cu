@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include "cupti-profile.h"
 
 namespace {
 constexpr unsigned threads = 128;
@@ -57,28 +58,19 @@ int main(int argc, char **argv) {
           "launch collector_ffma");
   };
 
-  std::vector<float> timings;
-  if (trace) {
+  if (!trace) {
+    for (int warmup = 0; warmup < 5; ++warmup) launch();
+    check(cuCtxSynchronize(), "complete warmup");
+    collector_cupti::Profile profile;
+    profile.start();
+    for (int sample = 0; sample < 30; ++sample) {
+      launch();
+      check(cuCtxSynchronize(), "complete profiled launch");
+    }
+    profile.finish();
+  } else {
     launch();
     check(cuCtxSynchronize(), "complete trace launch");
-  } else {
-    for (int warmup = 0; warmup < 5; ++warmup)
-      launch();
-    check(cuCtxSynchronize(), "complete warmup");
-    CUevent start, stop;
-    check(cuEventCreate(&start, CU_EVENT_DEFAULT), "create start event");
-    check(cuEventCreate(&stop, CU_EVENT_DEFAULT), "create stop event");
-    for (int sample = 0; sample < 30; ++sample) {
-      check(cuEventRecord(start, nullptr), "record start");
-      launch();
-      check(cuEventRecord(stop, nullptr), "record stop");
-      check(cuEventSynchronize(stop), "complete timed launch");
-      float milliseconds;
-      check(cuEventElapsedTime(&milliseconds, start, stop), "read elapsed time");
-      timings.push_back(milliseconds * 1000.0f);
-    }
-    check(cuEventDestroy(start), "destroy start event");
-    check(cuEventDestroy(stop), "destroy stop event");
   }
 
   check(cuMemcpyDtoH(output.data(), out, bytes), "copy outputs");
@@ -94,10 +86,5 @@ int main(int argc, char **argv) {
         return EXIT_FAILURE;
       }
     }
-  }
-  if (!trace) {
-    std::puts("repeats,sample,time_us");
-    for (size_t sample = 0; sample < timings.size(); ++sample)
-      std::printf("%u,%zu,%.6f\n", repeats, sample, timings[sample]);
   }
 }

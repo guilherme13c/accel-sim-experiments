@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include "cupti-profile.h"
 
 namespace {
 constexpr int tile = 32;
@@ -158,30 +159,19 @@ int main(int argc, char **argv) {
     check(cudaGetLastError(), "launch collector_matmul");
   };
 
-  std::vector<float> timings;
-  if (trace) {
+  if (!trace) {
+    for (int warmup = 0; warmup < 5; ++warmup) launch();
+    check(cudaDeviceSynchronize(), "complete warmup");
+    collector_cupti::Profile profile;
+    profile.start();
+    for (int sample = 0; sample < 30; ++sample) {
+      launch();
+      check(cudaDeviceSynchronize(), "complete profiled launch");
+    }
+    profile.finish();
+  } else {
     launch();
     check(cudaDeviceSynchronize(), "complete trace launch");
-  } else {
-    for (int warmup = 0; warmup < 5; ++warmup)
-      launch();
-    check(cudaDeviceSynchronize(), "complete warmup");
-
-    cudaEvent_t start, stop;
-    check(cudaEventCreate(&start), "create start event");
-    check(cudaEventCreate(&stop), "create stop event");
-    for (int sample = 0; sample < 30; ++sample) {
-      check(cudaEventRecord(start), "record start");
-      launch();
-      check(cudaEventRecord(stop), "record stop");
-      check(cudaEventSynchronize(stop), "complete timed launch");
-      float milliseconds = 0;
-      check(cudaEventElapsedTime(&milliseconds, start, stop),
-            "read elapsed time");
-      timings.push_back(milliseconds * 1000.0f);
-    }
-    check(cudaEventDestroy(start), "destroy start event");
-    check(cudaEventDestroy(stop), "destroy stop event");
   }
 
   check(cudaMemcpy(c.data(), device_c, bytes, cudaMemcpyDeviceToHost),
@@ -192,11 +182,6 @@ int main(int argc, char **argv) {
   if (!verify(a, b, c, n))
     return EXIT_FAILURE;
 
-  if (!trace) {
-    std::puts("n,sample,time_us");
-    for (size_t i = 0; i < timings.size(); ++i)
-      std::printf("%d,%zu,%.6f\n", n, i, timings[i]);
-  }
   std::fprintf(stderr, "PASS N=%d grid=%ux%u block=%ux%u\n", n, grid.x, grid.y,
                block.x, block.y);
 }
