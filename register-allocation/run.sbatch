@@ -43,13 +43,16 @@ nvidia-smi -i "$gpu_id" -q >"$out/gpu-before.txt"
 # candidates; matching SASS and a correct result do not prove their safety.
 # 40 registers per thread remain fixed for the producer warpgroup.
 candidates=(232 224 216 208 200 192)
+if [[ ${REGISTER_SMOKE_TEST:-0} == 1 ]]; then
+  candidates=(232)
+fi
 printf '%s\n' "${candidates[@]}" >"$out/candidates.txt"
 for count in "${candidates[@]}"; do
   dir=$out/r$count
   mkdir "$dir"
   python3 "$bench/prepare.py" "$cutlass" "$dir" "$count"
   echo "Compiling consumer allocation $count"
-  nvcc -std=c++17 -arch=sm_90a -O3 -lineinfo -Xptxas=-v \
+  nvcc -std=c++17 -arch=sm_90a -O3 -lineinfo --expt-relaxed-constexpr -Xptxas=-v \
     -I"$dir/include" -I"$bench" -I"$cutlass/include" \
     -I"$cutlass/tools/util/include" -I"$cutlass/examples/common" \
     -I"$cuda_root/include" -I"$cuda_root/extras/CUPTI/include" \
@@ -83,7 +86,7 @@ for count in "${candidates[@]:1}"; do
   fi
   registers+=("$count")
 done
-[[ ${#registers[@]} -ge 2 ]] || fail 'No comparable variants passed the SASS and resource checks.'
+[[ ${REGISTER_SMOKE_TEST:-0} == 1 || ${#registers[@]} -ge 2 ]] || fail 'No comparable variants passed the SASS and resource checks.'
 printf '%s\n' "${registers[@]}" >"$out/registers.txt"
 for count in "${registers[@]}"; do
   dir=$out/r$count
@@ -95,5 +98,10 @@ for count in "${registers[@]}"; do
   [[ $(wc -l <"$dir/cupti.csv") == 31 ]] || fail "Expected 30 samples: $dir/cupti.csv"
 done
 nvidia-smi -i "$gpu_id" -q >"$out/gpu-after.txt"
+if [[ ${REGISTER_SMOKE_TEST:-0} == 1 ]]; then
+  touch "$out/SMOKE_COMPLETE"
+  printf 'Smoke test complete: %s\n' "$out"
+  exit 0
+fi
 touch "$out/COMPLETE"
 printf 'Capture complete: %s\n' "$out"

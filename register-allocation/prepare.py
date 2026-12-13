@@ -25,8 +25,21 @@ text = replace_once(text, 'MmaRegisterRequirement = 232;', f'MmaRegisterRequirem
 (overlay / header.name).write_text(text)
 text = source.read_text()
 text = replace_once(text, '#include "cutlass/cutlass.h"', '#include "collector-measure.h"\n#include "cutlass/cutlass.h"')
+text = replace_once(text, '    cutlass::epilogue::collective::EpilogueScheduleAuto\n  >::CollectiveOp;',
+                    '    cutlass::epilogue::TmaWarpSpecialized\n  >::CollectiveOp;')
 text = replace_once(text, '    cutlass::gemm::collective::KernelScheduleAuto\n  >::CollectiveOp;',
                     '    cutlass::gemm::KernelTmaWarpSpecializedPingpong\n  >::CollectiveOp;')
+text = replace_once(text, '  // Correctness / Warmup iteration\n  CUTLASS_CHECK(gemm.run());',
+                    '''  // Check the host-side shape and report errors at the failing launch.
+  std::cerr << "GEMM M=" << options.m << " N=" << options.n << " K=" << options.k << std::endl;
+  std::cerr << "GEMM argument K=" << cute::get<2>(arguments.problem_shape) << std::endl;
+  if (options.m != 4096 || options.n != 4096 || options.k != 4096 ||
+      cute::get<2>(arguments.problem_shape) != 4096) {
+    std::cerr << "Unexpected problem shape" << std::endl;
+    return 1;
+  }
+  CUTLASS_CHECK(gemm.run());
+  CUDA_CHECK(cudaDeviceSynchronize());''')
 start = text.index('  // Run profiling loop\n')
 end = text.index('\n  return 0;\n}', start)
 text = text[:start] + '''  auto launch = [&]() {
