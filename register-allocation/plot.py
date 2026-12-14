@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 p = argparse.ArgumentParser()
 p.add_argument('run', type=Path, help='completed run directory')
 p.add_argument('--output', type=Path, required=True)
+p.add_argument('--baseline', type=int, help='plot percent speedup relative to this register request')
 a = p.parse_args()
 if not (a.run / 'COMPLETE').exists():
     p.error('run is not complete')
@@ -22,6 +23,7 @@ except (OSError, ValueError) as exc:
 if len(counts) < 2 or len(set(counts)) != len(counts):
     p.error('register manifest must contain at least two unique values')
 points = []
+measurements = {}
 shape = None
 for count in counts:
     output = (a.run / f'r{count}' / 'output.log').read_text()
@@ -37,14 +39,34 @@ for count in counts:
         values = [int(row['cupti_kernel_duration_ns']) / 1000 for row in csv.DictReader(f)]
     if len(values) != 30 or min(values) <= 0:
         p.error(f'invalid samples: {path}')
-    boot = sorted(median(rng.choices(values, k=len(values))) for _ in range(10000))
-    points.append((count, median(values), boot[250], boot[9749]))
+    measurements[count] = values
+if a.baseline is not None and a.baseline not in measurements:
+    p.error(f'baseline {a.baseline} not in register manifest')
+for count, values in measurements.items():
+    if a.baseline is None:
+        value = median(values)
+        boot = sorted(median(rng.choices(values, k=len(values))) for _ in range(10000))
+    elif count == a.baseline:
+        points.append((count, 0, 0, 0))
+        continue
+    else:
+        baseline = measurements[a.baseline]
+        value = 100 * (median(baseline) / median(values) - 1)
+        boot = sorted(100 * (median(rng.choices(baseline, k=len(baseline))) /
+                             median(rng.choices(values, k=len(values))) - 1)
+                      for _ in range(10000))
+    points.append((count, value, min(boot[250], value), max(boot[9749], value)))
 points.sort()
 x, y, lo, hi = zip(*points)
 fig, ax = plt.subplots(figsize=(7, 4.5))
 ax.errorbar(x, y, yerr=[[v-l for v,l in zip(y,lo)], [h-v for v,h in zip(y,hi)]], marker='o', capsize=4)
-ax.set(xlabel='Consumer register request per thread', ylabel='Kernel duration (µs)',
-       title=f'{a.run.name}: {shape[0]} × {shape[1]} × {shape[2]} matmul')
+if a.baseline is None:
+    ylabel = 'Kernel duration (µs)'
+else:
+    ylabel = f'Speedup vs {a.baseline} registers (%)'
+    ax.axhline(0, color='black', linewidth=.8, alpha=.5)
+ax.set(xlabel='Consumer register request per thread', ylabel=ylabel,
+       title=f'{a.run.name}: {shape[0]} × {shape[1]} matmul (K={shape[2]})')
 ax.set_xticks(x)
 ax.grid(alpha=.25)
 fig.tight_layout()

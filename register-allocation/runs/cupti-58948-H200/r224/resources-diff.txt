@@ -1,0 +1,20 @@
+--- /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/register-allocation/runs/cupti-58948-H200/r232/resources.txt	2026-12-14 13:10:43.921692219 +0000
++++ /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/register-allocation/runs/cupti-58948-H200/r224/resources.txt	2026-12-14 13:11:11.441122538 +0000
+@@ -5,7 +5,7 @@
+ code version = [1,7]
+ host = linux
+ compile_size = 64bit
+-identifier = /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/register-allocation/runs/cupti-58948-H200/r232/gemm.cu 
++identifier = /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/register-allocation/runs/cupti-58948-H200/r224/gemm.cu 
+ 
+ Resource usage:
+  Common:
+@@ -17,7 +17,7 @@
+ code version = [1,7]
+ host = linux
+ compile_size = 64bit
+-identifier = /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/register-allocation/runs/cupti-58948-H200/r232/gemm.cu
++identifier = /mnt/hdd/homes/gsoeirodecarv/accel-sim-framework/experiments/register-allocation/runs/cupti-58948-H200/r224/gemm.cu
+ 
+ Resource usage:
+  Common:
