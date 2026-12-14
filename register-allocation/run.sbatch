@@ -39,37 +39,34 @@ printf '%s\n' "$revision" >"$out/cutlass-revision.txt"
 nvcc --version >"$out/cuda.txt"
 nvidia-smi -i "$gpu_id" -q >"$out/gpu-before.txt"
 
-# The producer remains fixed at 40. All executables are patched copies of one
-# compilation; matching SASS and a correct result do not prove register safety.
+# The producer remains fixed at 40; compile each consumer setting from source.
 candidates=(232 224 216 208 200 192)
 if [[ ${REGISTER_SMOKE_TEST:-0} == 1 ]]; then
   candidates=(232 200)
 fi
 printf '%s\n' "${candidates[@]}" >"$out/candidates.txt"
 baseline_dir=$out/r232
-mkdir "$baseline_dir"
-python3 "$bench/prepare.py" "$cutlass" "$baseline_dir" 232
-echo 'Compiling the 232-register baseline once'
-# Embed only uncompressed SM90a machine code; no PTX is available for JIT.
-nvcc -std=c++17 -gencode arch=compute_90a,code=sm_90a --no-compress \
-  -O3 -lineinfo --expt-relaxed-constexpr -Xptxas=-v \
-  -I"$baseline_dir/include" -I"$bench" -I"$cutlass/include" \
-  -I"$cutlass/tools/util/include" -I"$cutlass/examples/common" \
-  -I"$cuda_root/include" -I"$cuda_root/extras/CUPTI/include" \
-  "$baseline_dir/gemm.cu" -L"$cuda_lib" -L"$cuda_root/lib64" -L"$cuda_root/lib64/stubs" \
-  -lcupti -lcuda -o "$baseline_dir/gemm" >"$baseline_dir/build.log" 2>&1 || fail "Baseline build failed: $baseline_dir/build.log"
-cuobjdump --dump-sass "$baseline_dir/gemm" >"$baseline_dir/gemm.sass"
-cuobjdump --dump-resource-usage "$baseline_dir/gemm" >"$baseline_dir/resources.txt"
-sha256sum "$baseline_dir/gemm" >"$baseline_dir/sha256.txt"
-for count in "${candidates[@]:1}"; do
+for count in "${candidates[@]}"; do
   dir=$out/r$count
   mkdir "$dir"
-  python3 "$bench/patch-registers.py" "$baseline_dir/gemm" "$baseline_dir/gemm.sass" "$dir/gemm" "$count" >"$dir/patch.txt" || fail "Binary patch failed for r$count"
+  python3 "$bench/prepare.py" "$cutlass" "$dir" "$count"
+  echo "Compiling consumer allocation $count"
+  nvcc -std=c++17 -gencode arch=compute_90a,code=sm_90a --no-compress \
+    -O3 -lineinfo --expt-relaxed-constexpr -Xptxas=-v \
+    -I"$dir/include" -I"$bench" -I"$cutlass/include" \
+    -I"$cutlass/tools/util/include" -I"$cutlass/examples/common" \
+    -I"$cuda_root/include" -I"$cuda_root/extras/CUPTI/include" \
+    "$dir/gemm.cu" -L"$cuda_lib" -L"$cuda_root/lib64" -L"$cuda_root/lib64/stubs" \
+    -lcupti -lcuda -o "$dir/gemm" >"$dir/build.log" 2>&1 || fail "Build failed: $dir/build.log"
   cuobjdump --dump-sass "$dir/gemm" >"$dir/gemm.sass"
-  python3 "$bench/check-sass.py" "$baseline_dir/gemm.sass" "$dir/gemm.sass" >"$dir/sass-check.txt" 2>&1 || fail "SASS comparison failed: $dir/sass-check.txt"
+  python3 "$bench/verify-allocation.py" "$dir/gemm.sass" "$count" >"$dir/allocation-check.txt" || fail "Allocation verification failed: $dir/allocation-check.txt"
   cuobjdump --dump-resource-usage "$dir/gemm" >"$dir/resources.txt"
-  cmp -s "$baseline_dir/resources.txt" "$dir/resources.txt" || fail "Resource usage differs for r$count"
   sha256sum "$dir/gemm" >"$dir/sha256.txt"
+  if [[ $count != 232 ]]; then
+    # Compiler-generated differences are recorded for interpretation, not rejected.
+    python3 "$bench/check-sass.py" "$baseline_dir/gemm.sass" "$dir/gemm.sass" >"$dir/sass-check.txt" 2>&1 || true
+    diff -u "$baseline_dir/resources.txt" "$dir/resources.txt" >"$dir/resources-diff.txt" || [[ $? == 1 ]] || fail "Resource comparison failed for r$count"
+  fi
 done
 printf '%s\n' "${candidates[@]}" >"$out/registers.txt"
 for count in "${candidates[@]}"; do
