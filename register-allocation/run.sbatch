@@ -39,56 +39,40 @@ printf '%s\n' "$revision" >"$out/cutlass-revision.txt"
 nvcc --version >"$out/cuda.txt"
 nvidia-smi -i "$gpu_id" -q >"$out/gpu-before.txt"
 
-# The first value is the unmodified CUTLASS baseline. The other values are
-# candidates; matching SASS and a correct result do not prove their safety.
-# 40 registers per thread remain fixed for the producer warpgroup.
+# The producer remains fixed at 40. All executables are patched copies of one
+# compilation; matching SASS and a correct result do not prove register safety.
 candidates=(232 224 216 208 200 192)
 if [[ ${REGISTER_SMOKE_TEST:-0} == 1 ]]; then
-  candidates=(232)
+  candidates=(232 200)
 fi
 printf '%s\n' "${candidates[@]}" >"$out/candidates.txt"
-for count in "${candidates[@]}"; do
-  dir=$out/r$count
-  mkdir "$dir"
-  python3 "$bench/prepare.py" "$cutlass" "$dir" "$count"
-  echo "Compiling consumer allocation $count"
-  nvcc -std=c++17 -arch=sm_90a -O3 -lineinfo --expt-relaxed-constexpr -Xptxas=-v \
-    -I"$dir/include" -I"$bench" -I"$cutlass/include" \
-    -I"$cutlass/tools/util/include" -I"$cutlass/examples/common" \
-    -I"$cuda_root/include" -I"$cuda_root/extras/CUPTI/include" \
-    "$dir/gemm.cu" -L"$cuda_lib" -L"$cuda_root/lib64" -L"$cuda_root/lib64/stubs" \
-    -lcupti -lcuda -o "$dir/gemm" >"$dir/build.log" 2>&1 || {
-      [[ $count != "${candidates[0]}" ]] || fail "Baseline build failed: $dir/build.log"
-      printf 'Build failed for r%s; see %s\n' "$count" "$dir/build.log"
-      continue
-    }
-  cuobjdump --dump-sass "$dir/gemm" >"$dir/gemm.sass"
-  cuobjdump --dump-resource-usage "$dir/gemm" >"$dir/resources.txt"
-  sed '/^identifier = /d' "$dir/resources.txt" >"$dir/resources-normalized.txt"
-  sha256sum "$dir/gemm" >"$dir/sha256.txt"
-done
-baseline=${candidates[0]}
-registers=("$baseline")
-: >"$out/rejected.txt"
+baseline_dir=$out/r232
+mkdir "$baseline_dir"
+python3 "$bench/prepare.py" "$cutlass" "$baseline_dir" 232
+echo 'Compiling the 232-register baseline once'
+# Embed only uncompressed SM90a machine code; no PTX is available for JIT.
+nvcc -std=c++17 -gencode arch=compute_90a,code=sm_90a --no-compress \
+  -O3 -lineinfo --expt-relaxed-constexpr -Xptxas=-v \
+  -I"$baseline_dir/include" -I"$bench" -I"$cutlass/include" \
+  -I"$cutlass/tools/util/include" -I"$cutlass/examples/common" \
+  -I"$cuda_root/include" -I"$cuda_root/extras/CUPTI/include" \
+  "$baseline_dir/gemm.cu" -L"$cuda_lib" -L"$cuda_root/lib64" -L"$cuda_root/lib64/stubs" \
+  -lcupti -lcuda -o "$baseline_dir/gemm" >"$baseline_dir/build.log" 2>&1 || fail "Baseline build failed: $baseline_dir/build.log"
+cuobjdump --dump-sass "$baseline_dir/gemm" >"$baseline_dir/gemm.sass"
+cuobjdump --dump-resource-usage "$baseline_dir/gemm" >"$baseline_dir/resources.txt"
+sha256sum "$baseline_dir/gemm" >"$baseline_dir/sha256.txt"
 for count in "${candidates[@]:1}"; do
   dir=$out/r$count
-  if [[ ! -s $dir/gemm.sass ]]; then
-    printf 'r%s: build failed (see r%s/build.log)\n' "$count" "$count" | tee -a "$out/rejected.txt"
-    continue
-  fi
-  if ! cmp -s "$out/r$baseline/resources-normalized.txt" "$dir/resources-normalized.txt"; then
-    printf 'r%s: resource usage differs\n' "$count" | tee -a "$out/rejected.txt"
-    continue
-  fi
-  if ! python3 "$bench/check-sass.py" "$out/r$baseline/gemm.sass" "$dir/gemm.sass" >"$dir/sass-check.txt" 2>&1; then
-    printf 'r%s: SASS differs beyond the consumer allocation (see r%s/sass-check.txt)\n' "$count" "$count" | tee -a "$out/rejected.txt"
-    continue
-  fi
-  registers+=("$count")
+  mkdir "$dir"
+  python3 "$bench/patch-registers.py" "$baseline_dir/gemm" "$baseline_dir/gemm.sass" "$dir/gemm" "$count" >"$dir/patch.txt" || fail "Binary patch failed for r$count"
+  cuobjdump --dump-sass "$dir/gemm" >"$dir/gemm.sass"
+  python3 "$bench/check-sass.py" "$baseline_dir/gemm.sass" "$dir/gemm.sass" >"$dir/sass-check.txt" 2>&1 || fail "SASS comparison failed: $dir/sass-check.txt"
+  cuobjdump --dump-resource-usage "$dir/gemm" >"$dir/resources.txt"
+  cmp -s "$baseline_dir/resources.txt" "$dir/resources.txt" || fail "Resource usage differs for r$count"
+  sha256sum "$dir/gemm" >"$dir/sha256.txt"
 done
-[[ ${REGISTER_SMOKE_TEST:-0} == 1 || ${#registers[@]} -ge 2 ]] || fail 'No comparable variants passed the SASS and resource checks.'
-printf '%s\n' "${registers[@]}" >"$out/registers.txt"
-for count in "${registers[@]}"; do
+printf '%s\n' "${candidates[@]}" >"$out/registers.txt"
+for count in "${candidates[@]}"; do
   dir=$out/r$count
   echo "Measuring $device consumer allocation $count"
   timeout "${REGISTER_CASE_TIMEOUT:-300}" "$dir/gemm" --m=4096 --n=4096 --k=4096 \
