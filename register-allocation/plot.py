@@ -3,6 +3,7 @@
 import argparse
 import csv
 import random
+import re
 from pathlib import Path
 from statistics import median
 import matplotlib.pyplot as plt
@@ -21,7 +22,16 @@ except (OSError, ValueError) as exc:
 if len(counts) < 2 or len(set(counts)) != len(counts):
     p.error('register manifest must contain at least two unique values')
 points = []
+shape = None
 for count in counts:
+    output = (a.run / f'r{count}' / 'output.log').read_text()
+    match = re.search(r'^GEMM M=(\d+) N=(\d+) K=(\d+)$', output, re.MULTILINE)
+    if not match:
+        p.error(f'missing problem shape in r{count}/output.log')
+    current_shape = tuple(map(int, match.groups()))
+    if shape is not None and shape != current_shape:
+        p.error(f'inconsistent problem shape in r{count}/output.log')
+    shape = current_shape
     path = a.run / f'r{count}' / 'cupti.csv'
     with path.open(newline='') as f:
         values = [int(row['cupti_kernel_duration_ns']) / 1000 for row in csv.DictReader(f)]
@@ -34,7 +44,7 @@ x, y, lo, hi = zip(*points)
 fig, ax = plt.subplots(figsize=(7, 4.5))
 ax.errorbar(x, y, yerr=[[v-l for v,l in zip(y,lo)], [h-v for v,h in zip(y,hi)]], marker='o', capsize=4)
 ax.set(xlabel='Consumer register request per thread', ylabel='Kernel duration (µs)',
-       title=f'{a.run.name}: 4096 × 4096 matmul')
+       title=f'{a.run.name}: {shape[0]} × {shape[1]} × {shape[2]} matmul')
 ax.set_xticks(x)
 ax.grid(alpha=.25)
 fig.tight_layout()

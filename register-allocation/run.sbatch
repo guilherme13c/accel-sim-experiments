@@ -3,7 +3,7 @@
 #SBATCH --account=csc_5001
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=2
-#SBATCH --time=00:45:00
+#SBATCH --time=02:30:00
 #SBATCH --output=register-allocation-%j.log
 set -euo pipefail
 export LC_ALL=C
@@ -72,7 +72,7 @@ printf '%s\n' "${candidates[@]}" >"$out/registers.txt"
 for count in "${candidates[@]}"; do
   dir=$out/r$count
   echo "Measuring $device consumer allocation $count"
-  timeout "${REGISTER_CASE_TIMEOUT:-300}" "$dir/gemm" --m=4096 --n=4096 --k=4096 \
+  timeout "${REGISTER_CASE_TIMEOUT:-1200}" "$dir/gemm" --m=16384 --n=16384 --k=16384 \
     >"$dir/output.log" 2>&1 || fail "Execution failed or timed out: $dir/output.log"
   grep -q 'Disposition: Passed' "$dir/output.log" || fail "Correctness check missing: $dir/output.log"
   awk '/^sample,cupti_kernel_duration_ns$/ {copy=1} copy && (/^sample,/ || /^[0-9]+,[0-9]+$/) {print}' "$dir/output.log" >"$dir/cupti.csv"

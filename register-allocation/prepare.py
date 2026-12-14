@@ -33,8 +33,8 @@ text = replace_once(text, '  // Correctness / Warmup iteration\n  CUTLASS_CHECK(
                     '''  // Check the host-side shape and report errors at the failing launch.
   std::cerr << "GEMM M=" << options.m << " N=" << options.n << " K=" << options.k << std::endl;
   std::cerr << "GEMM argument K=" << cute::get<2>(arguments.problem_shape) << std::endl;
-  if (options.m != 4096 || options.n != 4096 || options.k != 4096 ||
-      cute::get<2>(arguments.problem_shape) != 4096) {
+  if (options.m != 16384 || options.n != 16384 || options.k != 16384 ||
+      cute::get<2>(arguments.problem_shape) != 16384) {
     std::cerr << "Unexpected problem shape" << std::endl;
     return 1;
   }
